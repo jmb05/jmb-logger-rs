@@ -2,6 +2,7 @@ use crate::Level::*;
 use ansi_term::{Color, Style};
 use std::fs::{File, OpenOptions};
 use std::io::Write;
+use std::panic;
 use std::sync::{Mutex, OnceLock};
 
 #[macro_export]
@@ -165,6 +166,24 @@ impl Logger {
             println!("{}", level.color_code().paint(log_out));
         }
     }
+
+    pub fn setup_panic_hook(logger: &'static Logger) {
+        panic::set_hook(Box::new(|panic_info| {
+            let message = if let Some(msg) = panic_info.payload().downcast_ref::<&str>() {
+                *msg
+            } else if let Some(msg) = panic_info.payload().downcast_ref::<String>() {
+                msg.as_str()
+            } else {
+                "Unknown panic"
+            };
+
+            let location = panic_info.location()
+                .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                .unwrap_or_else(|| "Unknown location".to_string());
+
+            fatal!(logger, "[PANIC] {} | Location: {}", message, location);
+        }));
+    }
 }
 
 #[cfg(test)]
@@ -202,5 +221,17 @@ mod tests {
     fn test_custom_prefix() {
         let logger = Logger::create_with_custom_format(TRACE, "[{level}]".to_string());
         info!(&logger, "Hello logger my old friend");
+    }
+
+    static LOGGER: Logger = Logger::create(TRACE);
+
+    #[test]
+    #[should_panic]
+    fn test_panic() {
+        LOGGER.create_timestamped_logfile("log/test-panic");
+        Logger::setup_panic_hook(&LOGGER);
+        assert!(LOGGER.log_file.get().is_some());
+        info!(&LOGGER, "Test");
+        panic!("Test Panic");
     }
 }
