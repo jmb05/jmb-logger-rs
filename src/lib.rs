@@ -1,3 +1,4 @@
+use std::backtrace::Backtrace;
 use crate::Level::*;
 use ansi_term::{Color, Style};
 use std::fs::{File, OpenOptions};
@@ -169,19 +170,10 @@ impl Logger {
 
     pub fn setup_panic_hook(logger: &'static Logger) {
         panic::set_hook(Box::new(|panic_info| {
-            let message = if let Some(msg) = panic_info.payload().downcast_ref::<&str>() {
-                *msg
-            } else if let Some(msg) = panic_info.payload().downcast_ref::<String>() {
-                msg.as_str()
-            } else {
-                "Unknown panic"
-            };
+            let message = panic_info.to_string();
+            let backtrace = Backtrace::force_capture();
 
-            let location = panic_info.location()
-                .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
-                .unwrap_or_else(|| "Unknown location".to_string());
-
-            fatal!(logger, "[PANIC] {} | Location: {}", message, location);
+            fatal!(logger, "[PANIC] {} \nBacktrace: {}", message, backtrace);
         }));
     }
 }
